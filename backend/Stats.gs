@@ -87,6 +87,9 @@ function statsNIso_(n){ var d = new Date(n * 864e5); return d.getUTCFullYear() +
 /* cửa sổ 8 tuần (thứ Hai → Chủ nhật), tuần cuối = tuần chứa hôm nay. s0 = thứ Hai của tuần đầu. */
 function statsCtx_(today){ var tN = statsDayN_(today), dow = (new Date(tN * 864e5).getUTCDay() + 6) % 7, s0 = tN - dow - 49; return { today: today, tN: tN, s0: s0, w0: statsNIso_(s0) }; }
 function statsPrevMonth_(month){ var y = +month.slice(0, 4), m = +month.slice(5, 7) - 1; if (m < 1) { m = 12; y--; } return y + '-' + ('0' + m).slice(-2); }
+/* v2.27: ngày cuối của tháng 'yyyy-MM' · khoảng tính tempo KPI: tháng này → [ngày 1, hôm nay], tháng đã qua → cả tháng */
+function statsMonthEnd_(month){ var y = +month.slice(0, 4), m = +month.slice(5, 7); return statsNIso_(Date.UTC(m === 12 ? y + 1 : y, m === 12 ? 0 : m, 1) / 864e5 - 1); }
+function statsTkTo_(month, today){ return month === today.slice(0, 7) ? today : (month < today.slice(0, 7) ? statsMonthEnd_(month) : ''); }
 /* một buổi ngày d của khách → w8 (số buổi mỗi tuần, 8 tuần) · n28 (28 ngày tính cả hôm nay) · lastAll (buổi gần nhất, tính cả hôm nay)
    v2.26 (19/11/2026): tham số vg = dòng "Vắng". Hai bộ đếm:
      w8 · n28 · lastAll  = NHỊP TẬP, chỉ buổi tập thật (hiển thị "Tempo hiện tại" + biểu đồ 8 tuần — giữ nguyên luật v2.14)
@@ -115,7 +118,8 @@ function statsMem_(ba){
   var hdr = sh.getRange(hr, 1, 1, lastC).getValues()[0].map(function (h) { return lbNorm_(h); });
   function col(){ for (var a = 0; a < arguments.length; a++) { var i = hdr.indexOf(arguments[a]); if (i >= 0) return i; } return -1; }
   var iId = col('#', 'ma', 'ma hv'), iName = col('ten'), iPrice = col('don gia buoi', 'don gia'), iCoach = col('coach'), iPlan = col('buoi/tuan'),
-      iSeller = col('nguoi ban goi'), iSold = col('ngay ban ho', 'ngay ky'), iLeft = col('con lai'), iDur = col('buoi du');   /* 07/10: cột "Ngày bán hộ" đổi tên "Ngày ký" · v2.26: "Buổi dư" = buổi mất khi hết hạn */
+      iSeller = col('nguoi ban goi'), iSold = col('ngay ban ho', 'ngay ky'), iLeft = col('con lai'), iDur = col('buoi du'),   /* 07/10: cột "Ngày bán hộ" đổi tên "Ngày ký" · v2.26: "Buổi dư" = buổi mất khi hết hạn */
+      iStart = col('ngay bat dau'), iEnd = col('ngay ket thuc'), iExp = col('ngay het han');                                  /* v2.27: tempo KPI (khách-tuần) */
   if (iName < 0) return null;
   var out = { byId: {}, byName: {}, rows: [] };
   var last = (typeof admLastRow_ === 'function') ? admLastRow_(sh, iName + 1, hr + 1) : sh.getLastRow();
@@ -125,7 +129,8 @@ function statsMem_(ba){
     var x = v[r], name = String(x[iName] || '').trim(); if (!name) continue;
     var m = { r: r + 1, id: iId >= 0 ? String(x[iId]).trim() : '', name: name, price: iPrice >= 0 ? statsNum_(x[iPrice]) : 0, coach: iCoach >= 0 ? String(x[iCoach] || '').trim() : '',
       plan: iPlan >= 0 ? statsNum_(x[iPlan]) : 0, seller: iSeller >= 0 ? String(x[iSeller] || '').trim() : '', sold: iSold >= 0 ? statsIso_(x[iSold], tz) : '', left: iLeft >= 0 ? statsNum_(x[iLeft]) : 0,
-      dur: iDur >= 0 ? statsNum_(x[iDur]) : 0 };
+      dur: iDur >= 0 ? statsNum_(x[iDur]) : 0,
+      start: iStart >= 0 ? statsIso_(x[iStart], tz) : '', end: iEnd >= 0 ? statsIso_(x[iEnd], tz) : '', exp: iExp >= 0 ? statsIso_(x[iExp], tz) : '' };
     if (m.id) out.byId[m.id] = m;
     (out.byName[name] = out.byName[name] || []).push(m);
     out.rows.push(m);
@@ -137,6 +142,30 @@ function statsMemByName_(mem, name, key){
   var l = mem.byName[name] || []; if (!l.length) return null;
   var best = null; l.forEach(function (m) { var s = (statsCoachKey_(m.coach) === key ? 2 : 0) + (m.left > 0 ? 1 : 0); if (!best || s >= best.s) best = { s: s, m: m }; });
   return best.m;
+}
+/* v2.27 (29/11/2026) — TEMPO KPI, chủ studio chốt: tempo = buổi "Đã tập" ÷ khách-tuần, chỉ "Đã tập" (không Vắng, không buổi dư).
+   Khách-tuần = Σ mỗi NGƯỜI số ngày có gói còn hiệu lực trong [from, to] ÷ 7 (người có hai gói chồng ngày chỉ tính một lần).
+   Gói hiệu lực từ "Ngày bắt đầu" tới "Ngày hết hạn"; gói đã tập HẾT buổi (còn lại 0, buổi dư 0) dừng ở "Ngày kết thúc" (buổi cuối).
+   Gói hết hạn còn buổi dư tính ĐỦ tới ngày hết hạn — khách bỏ tập phải kéo tempo xuống, không được rơi khỏi mẫu số.
+   keep(m) lọc dòng MEMBERS (coach: dòng của coach đó · Admin: mọi dòng). Trả { from, to, d: tổng ngày-khách, k: số người }; n do nơi gọi đếm. */
+function statsTempoKpi_(mem, I, from, to, keep){
+  var out = { from: from, to: to, d: 0, k: 0 };
+  if (!mem || !from || !to || to < from) return out;
+  var f = statsDayN_(from), t = statsDayN_(to), per = {};
+  mem.rows.forEach(function (m) {
+    if (keep && !keep(m)) return;
+    if (!m.start) return;
+    var e = m.exp || '';
+    if (!(m.left > 0) && !(m.dur > 0) && m.end) e = e && e < m.end ? e : m.end;   /* tập hết gói → dừng ở buổi cuối */
+    if (!e) e = m.left > 0 ? to : '';
+    if (!e) return;
+    var a = Math.max(statsDayN_(m.start), f), b = Math.min(statsDayN_(e), t);
+    if (isNaN(a) || isNaN(b) || b < a) return;
+    var x = I && I.byMrow ? I.byMrow[m.r] : null, k = x ? 'p:' + x.P.pid : 'n:' + lbNorm_(m.name), s = per[k] || (per[k] = {});
+    for (var n = a; n <= b; n++) s[n] = 1;
+  });
+  for (var k in per) { out.k++; out.d += Object.keys(per[k]).length; }
+  return out;
 }
 /* % hoa hồng theo coach — tab " ⚙️ 2" (Coach · Giai đoạn · % Com) */
 function statsPct_(ba){
@@ -169,6 +198,7 @@ function statsApi_(body){
         v2.7: + w8/n28/lastAll mỗi khách (trang Khách tập chậm) + danh sách buổi 2 tháng (trang Hoa hồng).
         Chỉ đọc tới dòng có ngày cuối cùng (cột B) — công thức kéo sẵn tới dòng 5.000 (bài học Admin.gs v2.4.1). */
   var log = ba.getSheetByName('SESSION LOG'), ctx = statsCtx_(today), cFrom = statsPrevMonth_(month) + '-01', raw = [], key = statsCoachKey_(coach);
+  var tkFrom = month + '-01', tkTo = statsTkTo_(month, today), tkN = 0;   /* v2.27: tempo KPI */
   out.w0 = ctx.w0; out.comFrom = cFrom;
   /* v2.12: khách = NGƯỜI (cột P / Q / tên duy nhất); khoá perClient · plan · hist = key của app (cùng luật lệnh 'coach') */
   var I = idRead_(ba), cn = lbNorm_(coach), keyOf = idScopeKeys_(I, function (x) { return lbNorm_(x.coach) === cn; });
@@ -190,6 +220,7 @@ function statsApi_(body){
       if (vg) { if (d === today) (out.absent || (out.absent = [])).push(who); }
       else { if (d < today && d > pc.last) pc.last = d; }
       statsPcAdd_(pc, d, ctx, vg);                                     /* v2.26: Vắng vào w8c/n28c (nhịp tiêu gói), không vào w8/n28 */
+      if (!vg && d >= tkFrom && d <= tkTo) tkN++;                      /* v2.27: tempo KPI — chỉ "Đã tập" */
       if (d >= cFrom && d <= today) raw.push({ d: d, t: statsSigned_(r[L.sig]), n: name, id: String(r[L.id] || '').trim(), co: String(r[L.co] || '').trim(), r: i, v: vg ? 1 : 0 });
     }
   }
@@ -222,6 +253,9 @@ function statsApi_(body){
       if (!(k in out.plan) || m.left > 0) out.plan[k] = m.plan;
       if (!(m.left > 0) && m.dur > 0) out.dur[k] = Math.max(out.dur[k] || 0, m.dur);   /* v2.26: buổi mất của gói đã kết thúc (nhóm "Đã mất buổi") */ }); }
   } catch (err0) { out.comError = String(err0).slice(0, 200); }
+  /* 1c. v2.27 — tempo KPI của coach: buổi "Đã tập" tháng này ÷ khách-tuần (dòng MEMBERS của coach) */
+  try { var tk = statsTempoKpi_(mem || statsMem_(ba), I, tkFrom, tkTo, function (m) { return statsCoachKey_(m.coach) === key; }); tk.n = tkN; out.tk = tk; }
+  catch (errK) { out.tkError = String(errK).slice(0, 200); }
 
   /* 2. COMMISSION: dòng của coach trong "TỔNG HỢP THEO COACH", cột Σ Hoa hồng (H). Tháng = ô "THÁNG:". */
   var com = ba.getSheetByName('COMMISSION') || ba.getSheetByName('COM');

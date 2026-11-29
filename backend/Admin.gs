@@ -284,6 +284,7 @@ function admStats_(p) {
   var log = ix ? ix.log : ba.getSheetByName('SESSION LOG');
   var ctx = statsCtx_(today); out.w0 = ctx.w0;                        /* v2.7: w8/n28/lastAll cho trang Khách tập chậm */
   var cFrom = statsPrevMonth_(month) + '-01', raw = [];                /* v2.7.1: trang Doanh thu — buổi từ đầu tháng trước */
+  var tkFrom = month + '-01', tkTo = statsTkTo_(month, today), tkN = 0;   /* v2.27: tempo KPI cả phòng */
   out.comFrom = cFrom;
   var I = idRead_(ba), keyOf = idScopeKeys_(I, null);                 /* v2.12: khoá = key của adm_data (trùng tên → pid) */
   if (log) {
@@ -300,6 +301,7 @@ function admStats_(p) {
       if (vg) { if (d === today) (out.absent || (out.absent = [])).push(who); }
       else { if (d < today && d > pc.last) pc.last = d; }
       statsPcAdd_(pc, d, ctx, vg);   /* nhịp tập (w8/n28) · buổi gần nhất: chỉ buổi tập THẬT · v2.26: Vắng vào w8c/n28c (nhịp tiêu gói) */
+      if (!vg && d >= tkFrom && d <= tkTo) tkN++;                      /* v2.27: tempo KPI — chỉ "Đã tập" */
       if (d >= cFrom && d <= today) raw.push({ d: d, t: statsSigned_(r[L.sig]), n: name, id: String(r[L.id] || '').trim(), co: String(r[L.co] || '').trim(), r: i, v: vg ? 1 : 0 });
     }
   }
@@ -322,6 +324,9 @@ function admStats_(p) {
     for (var mk in monA) monA[mk] = Math.round(monA[mk]);
     out.sess = sessA; out.comMon = monA;
   } catch (errP) { out.planError = String(errP).slice(0, 200); }
+  /* v2.27 — tempo KPI cả phòng: buổi "Đã tập" tháng này ÷ khách-tuần (mọi dòng MEMBERS) — cùng con số tính thưởng KPI */
+  try { var tkA = statsTempoKpi_(memA || statsMem_(ba), I, tkFrom, tkTo, null); tkA.n = tkN; out.tk = tkA; }
+  catch (errK) { out.tkError = String(errK).slice(0, 200); }
   T.lap('log');
 
   /* 2. COM — Doanh thu cả phòng: dòng "Tổng" (cột A) của bảng tổng hợp, cột C. Tháng = ô "THÁNG:". */

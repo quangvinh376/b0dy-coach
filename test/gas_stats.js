@@ -160,5 +160,37 @@ if (!process.env.FIXTURE) {
   check(R2.res.com && R2.res.com.total === E.com.total && R2.adm.rev && R2.adm.rev.total === E.rev.total, 'M3 COM có cột lề: Σ Hoa hồng + Doanh thu đọc đúng cột');
   check(R2.logReads < R2.logRows * 15, 'M4 vẫn chỉ đọc SESSION LOG tới dòng có ngày cuối: ' + R2.logReads + ' ô');
 }
+/* v2.27 (29/11/2026) — TEMPO KPI = buổi "Đã tập" ÷ khách-tuần (chủ studio chốt: chỉ "Đã tập").
+   Fixture riêng có Ngày bắt đầu / kết thúc / hết hạn + Buổi dư + Mã KH (để hai gói của Cường là MỘT người). Đáp án tính tay:
+   tháng 10 tới hôm nay 06/10 — Coach Một: An 6 · Bình 3 (hết hạn 03/10 còn buổi → tính tới hạn) · Cường 6 (hai gói chồng 03–04 chỉ tính một lần)
+   · Ích 2 (tập hết gói 02/10 → dừng ở buổi cuối) · Giang 0 (bắt đầu 10/10) = 17 ngày, 4 người; buổi Đã tập 01–06/10 = 4 (Vắng 02/10 và buổi 07/10 không tính).
+   Admin: + Dung 2 (05–06) + Em 2 (hết hạn 02/10, còn buổi dư) = 21 ngày, 6 người; 5 buổi. Tháng 9 (đã qua → cả tháng): Coach Một 120 ngày, 4 người, 3 buổi. */
+if (!process.env.FIXTURE) {
+  var tkFx = (function () {
+    var g = fakeFixture(), H = g.members[4], iS = H.indexOf('Ngày bắt đầu'), iE = H.indexOf('Ngày kết thúc'), iX = H.indexOf('Ngày hết hạn'), iK = H.indexOf('Mã KH'), iL = H.indexOf('Còn lại');
+    H.push('Buổi dư'); var iD = H.length - 1;
+    function set(id, st, en, ex, left, dur, kh){ var r = g.members.filter(function (x) { return x[0] === id; })[0]; r[iS] = st ? { date: st } : ''; r[iE] = en ? { date: en } : ''; r[iX] = ex ? { date: ex } : ''; r[iL] = left; r[iD] = dur || 0; r[iK] = kh || ''; }
+    set('101', '2026-08-01', '', '2027-01-01', 20, 0, 'B101');
+    set('102', '2026-09-01', '', '2026-10-03', 10, 0, 'B102');
+    set('103A', '2026-08-01', '', '2026-10-04', 2, 0, 'B103');
+    set('103B', '2026-10-03', '', '2026-12-31', 12, 0, 'B103');
+    set('201', '2026-10-05', '', '2027-01-01', 8, 0, 'B201');
+    set('202', '2026-07-01', '2026-09-10', '2026-10-02', 0, 3, 'B202');
+    set('203', '2026-10-10', '', '2027-01-01', 8, 0, 'B203');
+    var ich = g.members[5].slice(); ich[0] = '105'; ich[1] = 'Khách Ích'; g.members.push(ich);
+    set('105', '2026-09-01', '2026-10-02', '2026-12-01', 0, 0, 'B105');
+    var at = g.log.length - 40;                                   /* chèn trước 40 dòng rỗng cuối */
+    g.log.splice(at, 0, ['', '10/2/2026', '', '', 'Coach Một', '', 'Khách An', '101', '1:1', '', 'Vắng', '', '', 'app 08:00 · ký: Một']);
+    return g;
+  })();
+  var RK = run(tkFx), ck = RK.res.tk, ak = RK.adm.tk;
+  check(ck && ck.from === '2026-10-01' && ck.to === '2026-10-06' && ck.d === 17 && ck.k === 4 && ck.n === 4 && !RK.res.tkError, 'K1 tempo KPI coach: 4 buổi Đã tập ÷ 17 ngày-khách (4 người) ' + JSON.stringify(ck) + (RK.res.tkError || ''));
+  check(ak && ak.d === 21 && ak.k === 6 && ak.n === 5 && !RK.adm.tkError, 'K2 tempo KPI Admin cả phòng: 5 buổi ÷ 21 ngày-khách (6 người) ' + JSON.stringify(ak) + (RK.adm.tkError || ''));
+  check(Math.abs(ak.n * 7 / ak.d - 5 / 3) < 1e-9, 'K3 tempo = n × 7 ÷ d = 1,67 buổi/khách/tuần');
+  var tkSep = JSON.parse(JSON.stringify(tkFx)); tkSep.expect.month = '2026-09';
+  var RS = run(tkSep), sk = RS.res.tk;
+  check(sk && sk.from === '2026-09-01' && sk.to === '2026-09-30' && sk.d === 120 && sk.k === 4 && sk.n === 3, 'K4 tháng đã qua → cả tháng: 3 buổi ÷ 120 ngày-khách ' + JSON.stringify(sk));
+  check(typeof R.res.tk === 'object' && R.res.tk.d === 0 && R.res.tk.n === 4, 'K5 MEMBERS không có ngày → d 0, app tự lui về tempo cũ (không chia cho 0) ' + JSON.stringify(R.res.tk));
+}
 console.log(fail ? 'FAIL ' + pass + '/' + (pass + fail) : 'PASS ' + pass + '/' + pass);
 process.exit(fail ? 1 : 0);

@@ -21,6 +21,7 @@ Action `stats` (POST `{action:'stats', pin, month:'2026-09'}`) trả:
 | `monthTotal` | tổng buổi trong tháng | Trang chủ · "Đã dạy n buổi" |
 | `perClient` | `{ tên: { m: buổi tháng này, last: 'yyyy-MM-dd' } }` | Khách tập chậm (m < 10) · "Buổi tập gần nhất" ở màn xác nhận |
 | `com` | `{ month, total }` từ tab COMMISSION, dòng coach, cột Σ Hoa hồng | Trang chủ · ô Hoa hồng |
+| `tk` (v2.27) | `{ from, to, n, d, k }` — tempo KPI tháng: `n` buổi "Đã tập" từ ngày 1 tới hôm nay (tháng đã qua: cả tháng), `d` ngày-khách có gói hiệu lực (MEMBERS: Ngày bắt đầu → Ngày hết hạn; tập hết gói → Ngày kết thúc), `k` số người. Tempo = `n × 7 ÷ d`. `adm_stats` cùng khoá, cả phòng | Trang chủ · ô Tempo |
 | `hist` | `{ tên: { bài: [ {d, kg, rep, ok} … ] } }` từ sheet "Khách của <coach>", tối đa 24 set gần nhất mỗi bài | Hiệu suất tập |
 
 Lưu ý: ô Hoa hồng đọc **tháng đang chọn** ở tab COMMISSION (ô THÁNG). Nếu tab đang xem tháng khác, app ghi rõ "Hoa hồng T8" thay vì "Hoa hồng".
