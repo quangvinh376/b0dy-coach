@@ -104,7 +104,7 @@ var CLIP={hard:[], ell:[]};
     check((await h.txt('#h-taught'))==='Đã dạy '+exp+' buổi', '#h-taught: '+(await h.txt('#h-taught'))+' (mong '+exp+')');
     var tiles=await h.ev(function(){ return [].map.call(document.querySelectorAll('#h-tiles .tile'), function(t){ return t.querySelector('.tl').textContent+'='+t.querySelector('.tv').textContent.trim(); }); });
     check(tiles.length===4, '4 ô: '+tiles.join(' | '));
-    var active=await h.ev(function(){ return state.clients.filter(function(c){return c.left>0}).length; }), tempo=await h.ev(function(){ return fmt2(tempoAvg()); });   /* v2.20: ô 2 = Tempo */
+    var active=await h.ev(function(){ return state.clients.filter(function(c){return c.left>0}).length; }), tempo=await h.ev(function(){ return fmt2(tempoTile()); });   /* v2.20: ô 2 = Tempo · v2.27: tempo KPI (tempoTile) */
     check(tiles[0]==='Tổng số khách='+active, 'ô 1: '+tiles[0]); check(tiles[1]==='Tempo='+tempo, 'ô 2: '+tiles[1]);
     check(tiles[2]==='Khách hôm nay=0', 'ô 3: '+tiles[2]); var comT=await h.ev(function(){ return 'Hoa hồng='+fmtTr(state.stats.comMon[monthOf(TODAY_ISO)]); }); check(tiles[3].replace(/\s+/g,' ')===comT+' TR', 'ô 4: '+tiles[3]+' (mong '+comT+')');
     check((await h.txt('#h-go'))==='Vào buổi tập', 'CTA: '+(await h.txt('#h-go')));

@@ -50,7 +50,17 @@ var {chromium}=require('playwright'); var serve=require('./serve'); var fs=requi
     rows:[].map.call(document.querySelectorAll('#sl-list .row'), function(r){ return r.querySelector('.nm').textContent+'|'+r.querySelector('.lab').textContent; }) }; });
   console.log('    ', JSON.stringify(S));
   var avgS=(Math.round(S.avg*100)/100).toFixed(2).replace('.',',');
-  check(tile.l==='Tempo' && tile.v===avgS && /^\d+,\d\d$/.test(tile.v) && tile.ic==='#t-tempo', 'S2a ô trang chủ "Tempo" = trung bình tempo từng khách, 2 số lẻ dấu phẩy, icon t-tempo (v2.20.1: xung nhịp): '+JSON.stringify(tile)+' / '+avgS);
+  /* v2.27: ô = tempo KPI (buổi Đã tập tháng này ÷ khách-tuần, stats.tk) — không còn là trung bình từng khách */
+  var tkV=await ev(function(){ var k=state.stats.tk; return k && k.d>0 ? fmt2(k.n*7/k.d) : null; });
+  check(tile.l==='Tempo' && tkV && tile.v===tkV && tile.v!==avgS && /^\d+,\d\d$/.test(tile.v) && tile.ic==='#t-tempo', 'S2a ô trang chủ "Tempo" = tempo KPI n×7÷d (v2.27), 2 số lẻ dấu phẩy, icon t-tempo: '+JSON.stringify(tile)+' / KPI '+tkV+' (trung bình cũ '+avgS+')');
+  /* S2l — v2.27: công thức ô Tempo trên số liệu tháng 11 (523 buổi Đã tập ÷ 1.521 ngày-khách = 2,41) · không có tk / tk rỗng / tk tháng khác → lui về trung bình cũ */
+  var tl=await ev(function(){ var s=state.stats, keep=s.tk, m=s.month, o={};
+    s.tk={from:m+'-01', to:TODAY_ISO, d:1521, k:62, n:523}; o.real=fmt2(tempoTile());
+    s.tk={d:0, k:0, n:4}; o.zero=tempoTile()===tempoAvg();
+    delete s.tk; o.none=tempoTile()===tempoAvg();
+    s.tk={d:70, k:10, n:30}; s.month='2000-01'; o.stale=tempoTile()===tempoAvg();
+    s.month=m; s.tk=keep; o.back=fmt2(tempoTile()); return o; });
+  check(tl.real==='2,41' && tl.zero && tl.none && tl.stale && tl.back===tkV, 'S2l 523 buổi ÷ 1.521 ngày-khách = 2,41 · tk rỗng / thiếu / tháng khác → trung bình cũ: '+JSON.stringify(tl));
   check(S.head==='Tempo', 'S2b tiêu đề trang: '+S.head);
   check(S.secs.join('|')==='KHÁCH TẬP CHẬM · '+S.list.length+'|KHÁCH TẬP ĐÚNG TIẾN ĐỘ · '+(S.act-S.list.length) && S.list.length===3, 'S2c 2 nhóm, đủ mọi khách còn buổi ('+S.act+'): '+S.secs.join('|'));
   check(S.rows.join(',')===S.list.map(function(i){ return i.n+'|DƯ ~'+i.x+' BUỔI · HẾT '+i.e; }).concat(S.ok).join(','), 'S2d dòng chậm "DƯ ~n BUỔI · HẾT dd/mm" (dư nhiều → ít) · dòng đúng tiến độ "TEMPO x,x · HẾT dd/mm" (tempo thấp → cao)');

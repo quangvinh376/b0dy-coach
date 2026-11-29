@@ -7,7 +7,7 @@
    ===================================================================== */
 'use strict';
 var $=function(id){ return document.getElementById(id); };
-var APP_VER='v2.26.0';
+var APP_VER='v2.27.0';
 
 /* ---------------- tiện ích ---------------- */
 function isoToday(d){ d=d||new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
@@ -481,9 +481,13 @@ function demoDb(){
     for(var kA=0;kA<cA;kA++){ var wA=(ddA+kA*2)%ALL.length; sessA.push({d:dA, t:(kA===2||kA>=TMA.length)?'':TMA[kA], n:ALL[wA].name, c:PRA[(ddA+kA)%PRA.length]}); }
   }
   sessA.forEach(function(x){ var mm=x.d.slice(0,7); monA[mm]=(monA[mm]||0)+x.c; });
+  /* v2.27 — tempo KPI demo: buổi tháng này ÷ ngày-khách (gói hiệu lực từ ngày 1 → hôm nay), cùng định nghĩa máy chủ */
+  function demoTk(list, dm){ var f=isoN(d0+'-01'), o={from:d0+'-01', to:TODAY_ISO, d:0, k:0, n:0};
+    list.forEach(function(c){ if(!(c.left>0)) return; var a=Math.max(isoN(c.start), f), b=Math.min(isoN(dayIso(c.exp)||TODAY_ISO), tN); if(b>=a){ o.d+=b-a+1; o.k++; } });
+    for(var x in dm) if(x.slice(0,7)===d0 && x<=TODAY_ISO) o.n+=+dm[x]||0; return o; }
   var ci={checked:{}, at:{}}; try{ ci=JSON.parse(SES('demo_ci')||'null')||ci; }catch(e){}   /* demo: check-in hôm nay giữ qua reload (như máy chủ thật) */
-  DEMO_DB={clients:D.concat(E), checked:ci.checked||{}, at:ci.at||{}, absent:ci.absent||{}, log:[], stats:{ok:true, month:d0, days:days, perClient:per, com:{month:d0,total:9769250}, hist:hist, w0:nIso(isoN(wkStart(TODAY_ISO))-49), plan:plan, sess:sess, comMon:comMon, comFrom:cFrom},
-           astats:{ok:true, admin:true, month:d0, days:daysAll, perClient:perAll, rev:{month:d0,total:96500000}, hist:hist, w0:nIso(isoN(wkStart(TODAY_ISO))-49), plan:planAll, sess:sessA, comMon:monA, comFrom:cFrom}};
+  DEMO_DB={clients:D.concat(E), checked:ci.checked||{}, at:ci.at||{}, absent:ci.absent||{}, log:[], stats:{ok:true, month:d0, days:days, perClient:per, com:{month:d0,total:9769250}, hist:hist, w0:nIso(isoN(wkStart(TODAY_ISO))-49), plan:plan, sess:sess, comMon:comMon, comFrom:cFrom, tk:demoTk(D, days)},
+           astats:{ok:true, admin:true, month:d0, days:daysAll, perClient:perAll, rev:{month:d0,total:96500000}, hist:hist, w0:nIso(isoN(wkStart(TODAY_ISO))-49), plan:planAll, sess:sessA, comMon:monA, comFrom:cFrom, tk:demoTk(ALL, daysAll)}};
   return DEMO_DB;
 }
 function demoApi(body){
@@ -1419,7 +1423,7 @@ function renderHome(animate){
   else { ht.innerHTML=heroWord()+' <span class="n">'+total+'</span> buổi'; if(animate) countUp(ht.querySelector('.n'), total, 700, 420); }
   renderBars(animate);
   var active=state.clients.filter(function(c){ return c.left>0; }).length;
-  var tempo=tempoAvg(), today=state.clients.filter(function(c){ return c.checked || (ciFor(KEY(c))&&ciFor(KEY(c)).status==='ok'); }).length;
+  var tempo=tempoTile(), today=state.clients.filter(function(c){ return c.checked || (ciFor(KEY(c))&&ciFor(KEY(c)).status==='ok'); }).length;
   /* ô tiền: coach = Hoa hồng của mình (tab COM) · Admin = Doanh thu cả phòng (dòng Tổng tab COM). Tháng COM khác tháng này → ghi rõ "T8". */
   /* v2.7: coach = hoa hồng tính thẳng từ SESSION LOG tháng này (stats.comMon, khớp trang Hoa hồng); máy chủ cũ → tab COM */
   /* v2.7.1: Admin = Doanh thu tháng này từ SESSION LOG (stats.comMon, khớp trang Doanh thu); máy chủ cũ → dòng Tổng tab COM */
@@ -1427,7 +1431,7 @@ function renderHome(animate){
       comLab=(state.admin?'Doanh thu':'Hoa hồng')+(com && com.month && com.month!==m ? ' T'+(+com.month.slice(5,7)) : '');
   var tiles=[
     {l:'Tổng số khách', v:state.loading?'—':String(active), ic:'t-people', go:'p-clients'},
-    {l:'Tempo', v:tempo!=null?fmt2(tempo):'—', dec:tempo, ic:'t-tempo', go:'p-slow'},   /* v2.20: buổi/tuần trung bình (coach = khách của mình · Admin = cả phòng) */
+    {l:'Tempo', v:tempo!=null?fmt2(tempo):'—', dec:tempo, ic:'t-tempo', go:'p-slow'},   /* v2.27: tempo KPI tháng (buổi Đã tập ÷ khách-tuần) · coach = khách của mình · Admin = cả phòng */
     {l:'Khách hôm nay', v:state.loading?'—':String(today), ic:'t-bar', acid:true, go:'p-clients', q:'today'},
     {l:comLab, v:com?fmtTr(com.total):'—', small:com?'TR':'', ic:'t-dong', thin:true, go:'p-com'}
   ];
@@ -1768,6 +1772,13 @@ function tempoList(){
   return {avg:n ? sum/n : null, slow:slow, ok:ok.concat(fresh), gone:gone};
 }
 function tempoAvg(){ var t=tempoList(); return t ? t.avg : null; }
+/* v2.27 (29/11/2026) — Ô TEMPO = TEMPO KPI (chủ studio chốt: chỉ "Đã tập"): buổi "Đã tập" tháng này (ngày 1 → hôm nay) ÷ khách-tuần.
+   Khách-tuần = Σ mỗi khách số ngày có gói còn hiệu lực trong khoảng đó ÷ 7 (máy chủ tính: stats.tk = {n, d ngày-khách, k người}).
+   Coach = khách + buổi của mình · Admin = cả phòng — cùng con số tính thưởng KPI tempo (2,5 / 2,65 / 2,8).
+   Khác tempoAvg (v2.20: trung bình cộng nhịp 28 ngày từng khách CÒN buổi): khách bỏ tập / để gói hết hạn vẫn nằm trong mẫu số.
+   Máy chủ cũ / cache cũ chưa có tk → lui về tempoAvg (hết khi làm mới). Trang Tempo (từng khách) giữ nhịp 28 ngày, chỉ buổi tập thật. */
+function tempoKpi(){ var s=state.stats, k=s && s.tk; if(!k || !(k.d>0) || s.month!==monthOf(TODAY_ISO)) return null; return (+k.n||0)*7/k.d; }
+function tempoTile(){ var v=tempoKpi(); return v!=null ? v : tempoAvg(); }
 var SL_OPEN={};
 HOOK['p-slow']=function(dir, quiet){ if(!quiet){ $('sl-q').value=''; SL_OPEN={}; } renderSlow(!quiet); if(!slowWeeks() && !state.loading) refreshStats(true); };
 /* v2.26 — chậm = CHẮC CHẮN mất buổi (lost ≥ 1) HOẶC giữ nhịp tiêu gói này thì tới hạn còn dư ≥ SLOW_MIN */
