@@ -7,7 +7,7 @@
    ===================================================================== */
 'use strict';
 var $=function(id){ return document.getElementById(id); };
-var APP_VER='v2.27.0';
+var APP_VER='v2.28.0';
 
 /* ---------------- tiện ích ---------------- */
 function isoToday(d){ d=d||new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
@@ -2631,11 +2631,11 @@ function Loop(host, p, o){
      '<div class="foot">'+(compact?'':numsHTML)+navHTML+'</div>'+
    '</div>'+
    /* màng menu bước tiếp (kính Ink 80→90 % + blur 11px): mở từ nút chính lúc đang nghỉ. Chạm ngoài danh sách để đóng. */
-   '<div class="film dark"><div class="inner"><div class="exl"></div><hr><button class="act fdone"></button><button class="act fend">Kết thúc buổi tập</button></div></div>';
+   '<div class="film dark"><div class="inner"><div class="exl"><div class="exl-in"></div></div><hr><button class="act fdone"></button><button class="act fend">Kết thúc buổi tập</button></div></div>';
   host.appendChild(root);
   var q=function(sel){ return root.querySelector(sel); };
   var cv=q('canvas'), head=q('.lp .head'), t1=q('.t1'), sub=q('.sub'), setup=q('.setup'), clock=q('.clock'), wrest=q('.w-rest'), cline=q('.clock .line'), chint=q('.clock .hint'), rh=q('.rh'),
-      nums=q('.lp .nums'), j0=q('.j0'), c1=q('.c1'), ct=q('.c1 .ct'), g1=q('.g1'), film=q('.film');
+      nums=q('.lp .nums'), j0=q('.j0'), c1=q('.c1'), ct=q('.c1 .ct'), g1=q('.g1'), film=q('.film'), finner=q('.film .inner'), exl=q('.film .exl'), exin=q('.film .exl-in');
   var lastTen=false, zeroed=false, lastSec=-1, guardT=0, SWN=0, entered=false, frozen=null;
   var F=Field(cv, {key:K+'F', seed:o.idx, rest:function(){ return p.phase==='rest'; }, left:function(){ return restLeft(); }, lastTen:function(){ return lastTen; }});
   var L={p:p, root:root, field:F, ring:F, idx:o.idx};
@@ -2793,7 +2793,7 @@ function Loop(host, p, o){
     renderFilm();
   }
   function renderFilm(){
-    var list=q('.exl'); list.innerHTML='';
+    unfly(); var keep=exl.scrollTop, list=exin; list.innerHTML='';
     var allDone=s.plan.length>0 && s.plan.every(function(n){ var e=p.ex[n]; return e && e.done; });
     film.classList.toggle('alldone', allDone);
     s.plan.forEach(function(n,i){
@@ -2803,6 +2803,42 @@ function Loop(host, p, o){
       b.onclick=function(ev){ ev.stopPropagation(); switchEx(i); }; list.appendChild(b);
     });
     q('.fdone').textContent='Đã xong '+exShort(ex());
+    exl.scrollTop=keep; exlFog();
+  }
+  /* v2.28 — danh sách bài dài: vùng cuộn riêng. Mép cuộn co theo vị trí cuộn (đỉnh ≤ 32 · đáy ≤ 24). */
+  var FOG=16;
+  function exlFog(){ var st=exl.scrollTop, mx=exl.classList.contains('short') ? 0 : exl.scrollHeight-exl.clientHeight;
+    exl.style.setProperty('--fgt', Math.max(0, Math.min(FOG, st))+'px'); exl.style.setProperty('--fgb', Math.max(0, Math.min(FOG, mx-st))+'px'); }
+  /* chiều cao vùng danh sách = trọn n dòng: dòng chạm mép luôn hiện đủ chữ và mờ dần dưới mép (FOG ≈ 60 % dòng) → coach thấy ngay còn bài để cuộn */
+  /* danh sách vừa chỗ (.short) = y như v2.27: không cắt, không mask (chữ Switzer cao hơn line-height ~2px → không coi là tràn) */
+  function exlFit(){
+    exl.style.maxHeight=''; exl.classList.remove('short'); var b=exin.children;
+    var short=function(){ exl.classList.add('short'); exl.scrollTop=0; };
+    if(b.length<2) return short();
+    var row=b[0].offsetHeight, pitch=b[1].offsetTop-b[0].offsetTop, ch=exl.clientHeight;
+    FOG=Math.round(row*.85);
+    if(exl.scrollHeight<=ch+4) return short();
+    var n=Math.max(1, Math.floor((ch-row)/pitch)); exl.style.maxHeight=(n*pitch+row)+'px';
+  }
+  exl.addEventListener('scroll', exlFog, {passive:true});
+  /* mở menu: bài đang tập nằm trong vùng nhìn thấy, dòng ngay trước nó ló dưới mép mờ (báo còn bài phía trên), các bài kế tiếp bên dưới */
+  function exlToCur(){
+    var b=exin.children, cur=b[p.cur]; if(!cur || exl.classList.contains('short')){ exl.scrollTop=0; exlFog(); return; }
+    var prev=b[p.cur-1], y=prev ? prev.offsetTop : 0;
+    exl.scrollTop=Math.max(0, Math.min(exl.scrollHeight-exl.clientHeight, y)); exlFog();
+  }
+  /* lúc bay ra / về: bỏ cắt + mask, bù vị trí cuộn bằng transform → đường bay giữ nguyên; dòng ngoài vùng nhìn thấy ẩn trong lúc bay */
+  var flyST=0, flyT=0;
+  function fly(){
+    if(exl.classList.contains('flying')) return;
+    var st=exl.scrollTop, top=st, bot=st+exl.clientHeight;
+    [].forEach.call(exin.children, function(b){ var y0=b.offsetTop, y1=y0+b.offsetHeight; b.classList.toggle('off', y1<=top+2 || y0>=bot-2); });
+    flyST=st; exl.classList.add('flying'); exin.style.transform=st?'translateY('+(-st)+'px)':'';
+  }
+  function unfly(){
+    clearTimeout(flyT); if(!exl.classList.contains('flying')) return;
+    exl.classList.remove('flying'); exin.style.transform=''; exl.scrollTop=flyST;
+    [].forEach.call(exin.children, function(b){ b.classList.remove('off'); }); exlFog();
   }
   /* rời màn nghỉ về thiết lập (vào set mới · đổi bài): hạt hút về tâm, bộ đếm co (giữ số đang hiện tới hết lúc co),
      vành nhịp nở ra từ tâm con số, bộ đếm lớn hiện lại */
@@ -2908,8 +2944,9 @@ function Loop(host, p, o){
      Các lựa chọn BAY RA từ nút vừa bấm rồi đứng vào chỗ; đóng thì bay ngược về nút. */
   var filmOrigin=null, filmT=0;
   function flyItems(origin, open){
+    fly();
     var items=[].slice.call(film.querySelectorAll('.inner>*')).filter(function(el){ return getComputedStyle(el).display!=='none'; });
-    items=items.reduce(function(a,el){ if(el.classList.contains('exl')) return a.concat([].slice.call(el.children)); a.push(el); return a; }, []);
+    items=items.reduce(function(a,el){ if(el.classList.contains('exl')) return a.concat([].slice.call(exin.children).filter(function(b){ return !b.classList.contains('off'); })); a.push(el); return a; }, []);
     var fr=root.getBoundingClientRect(), ob=origin.getBoundingClientRect(), ox=ob.left+ob.width/2-fr.left, oy=ob.top+ob.height/2-fr.top;
     items.forEach(function(el,i){
       var r=el.getBoundingClientRect(), dx=ox-(r.left+r.width/2-fr.left), dy=oy-(r.top+r.height/2-fr.top);
@@ -2918,25 +2955,26 @@ function Loop(host, p, o){
         el.style.transition='transform .56s cubic-bezier(.2,.9,.25,1.03) '+(i*30)+'ms, opacity .28s linear '+(i*30)+'ms'; el.style.transform='none'; el.style.opacity='1'; }
       else { var d=(items.length-1-i)*14; el.style.transition='transform .24s cubic-bezier(.4,0,.7,.3) '+d+'ms, opacity .16s linear '+(d+60)+'ms'; el.style.transform='translate('+dx+'px,'+dy+'px) scale(.35)'; el.style.opacity='0'; }
     });
+    clearTimeout(flyT); if(open) flyT=setTimeout(unfly, 600+items.length*30);    /* bay ra xong → vùng cuộn trở lại (đóng: unfly lúc trả chỗ) */
     return items;
   }
   function openFilm(from){
     if(filmOn()) return; clearTimeout(filmT); filmOrigin=from||c1;
     if(openWheel) openWheel.close();
-    renderFilm(); film.classList.add('on'); root.classList.add('filmon'); ctaTo(ctaNow());
+    renderFilm(); film.classList.add('on'); root.classList.add('filmon'); ctaTo(ctaNow()); exlFit(); exlToCur();
     if(!rm()) flyItems(filmOrigin, true);
   }
   /* đóng menu: chạm ngoài = các lựa chọn bay ngược về nút · đã chọn một bước (pick) = màng tan nhanh 160 ms, không bay về —
      để thấy ngay chuyển động của bước đã chọn (hạt hút về tâm) */
   function closeFilm(silent, pick){
     if(!filmOn()) return; clearTimeout(filmT); root.classList.remove('filmon');
-    if(pick || rm()){ film.classList.add('fast'); film.classList.remove('on'); filmT=setTimeout(function(){ film.classList.remove('fast'); }, 220); }
+    if(pick || rm()){ unfly(); film.classList.add('fast'); film.classList.remove('on'); filmT=setTimeout(function(){ film.classList.remove('fast'); }, 220); }
     else {
       var items=flyItems(filmOrigin||c1, false);
       /* v2.5.2: trả các lựa chọn về chỗ SAU khi chữ đã tắt (.inner 160 ms) — trước đây trả ngay lúc màng bắt đầu tan
          → cả danh sách hiện lại ở chỗ cũ rồi mới mờ đi (nháy ~100 ms) */
       filmT=setTimeout(function(){ film.classList.remove('on');
-        filmT=setTimeout(function(){ items.forEach(function(el){ el.style.transition=''; el.style.transform=''; el.style.opacity=''; }); }, 300); }, 200);
+        filmT=setTimeout(function(){ items.forEach(function(el){ el.style.transition=''; el.style.transform=''; el.style.opacity=''; }); unfly(); }, 300); }, 200);
     }
     if(!silent && p.phase==='rest') ctaTo(LOOP_NAV.rest);
   }
@@ -2968,7 +3006,8 @@ function Loop(host, p, o){
     else if(p.phase==='rest-setup') reopenSet();              /* v2.8.2: ← về đang tập, chấm lại */
     else if(p.phase==='rest') cancelRest();
   });
-  film.addEventListener('click', function(e){ if(e.target===film) closeFilm(); });
+  /* chạm ngoài danh sách = đóng: nền màng, hoặc khoảng trống phía trên danh sách (v2.28: .inner cao tới khối đỉnh) */
+  film.addEventListener('click', function(e){ if(e.target===film || (e.target===finner && e.clientY<exl.getBoundingClientRect().top)) closeFilm(); });
   q('.fdone').addEventListener('click', function(e){ e.stopPropagation(); doneEx(); });
   q('.fend').addEventListener('click', function(e){ e.stopPropagation(); endSession(); });
   root.addEventListener('pointerdown', function(e){ if(openWheel && !(e.target.closest && e.target.closest('.wheel,.fld'))) openWheel.close(); }, true);
